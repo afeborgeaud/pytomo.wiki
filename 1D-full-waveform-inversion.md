@@ -1,10 +1,12 @@
-In this short tutorial, we'll show how to use dsmpy and pytomo to perform iterative inversion of seismic waveforms, also called full-waveform inversion (FWI), to infer the 1-D (transversely isotropic) seismic structure of the Earth's lowermost mantle.
+In this short tutorial, we'll show how to use dsmpy and pytomo to perform iterative inversion of seismic waveforms, also called full-waveform inversion (FWI), to infer the 1-D (transversely isotropic) seismic structure of the Earth's lowermost mantle. For reference, here are the documentations:
+- [documentation of dsmpy]()
+- [documentation of pytomo]()
 
 ## Prepare dataset
 ### Assemble SAC files
-You first have to assemble the data you want to use for inversion as SAC files. The directory structure does not matter, as you'll provide to dsmpy a path to all sac files using wildcards. For instance, ```root_dir/event_*/*T``` for the following file structure:
+You first have to assemble the data you want to use for inversion as SAC files. The directory structure does not matter, as you'll provide to dsmpy a path to all sac files using wildcards. For instance, ```/root_dir/event_*/*T``` for the following file structure:
 ```
-root_dir/
+/root_dir/
    event_1/
       A.T
       B.T
@@ -14,31 +16,37 @@ root_dir/
 ```
 
 ### Compute and select time windows for specific phases
-This step is optional, since time window computation and selection will also be performed at each iteration during the inversion. However, it gives an overview of your dataset, and removes data that are clearly problematic and records for which the seismic phase of interest do not exist (e.g., records are distance > ~100 degree if the phase is ScS), which will save computation time.
+This step is optional, since time window computation and selection will also be performed at each iteration during the inversion. However, it gives an overview of your dataset, and removes data that are clearly problematic and records for which the seismic phase of interest do not exist (e.g., records are distance > ~100 degree if the phase is ScS), which will save computation time.<br><br>
+
+First, we import all the needed packages:
 ```python
-import glob
-from mpi4py import MPI
 from dsmpy.dataset import Dataset
 from dsmpy.seismicmodel import SeismicModel
 from dsmpy.component import Component
 from dsmpy.windowmaker import WindowMaker
 from pytomo.preproc.dataselection import compute_misfits
+from mpi4py import MPI
 import matplotlib.pyplot as plt
+import glob
 ```
+```dsmpy``` is our package for computation of seismic synthetic waveforms in 1-D Earth models, ```pytomo``` is our package for analysis of seismic waveforms. ```mpi4py``` is a package for parallel computation using MPI in Python.<br> 
 
+Next, we read the sac files into a ```Dataset``` object. This reads only the metadata from sac files. The data can also be read by setting ```headonly=False``` in ```dataset_from_sac()```, but here we only need the metadata to compute the time windows.
 ```python
 sac_files = list(
-    glob.iglob('/work/anselme/central_pac/DATA/DATA/tmp/20*/*T'))
+    glob.iglob('/root_dir/event_*/*[RT]'))
 dataset = Dataset.dataset_from_sac(sac_files)
 ```
 
+Next, we compute time windows from 20 s before to 40 s after the ScS phase for the PREM model, and R and T components:
 ```python
 windows = WindowMaker.windows_from_dataset(
-    dataset, 'prem', ['ScS'], [Component.T],
+    dataset, 'prem', ['ScS'], [Component.T, Component.R],
     t_before=20, t_after=40)
 model = SeismicModel.prem()
 ```
 
+Next, we'll build two datasets containing data filtered between 0.01 to 0.04 Hz, and 0.01 to 0.08 Hz. The method ```dataset_from_sac_process()``` performs three steps: reading data, filtering, and cutting data into time windows.
 ```python
 freqs = [0.01, 0.01]
 freqs2 = [0.04, 0.08]
@@ -49,11 +57,25 @@ datasets = [
 ]
 ```
 
+Next, we call ```compute_misfits()```, which returns a dictionary with misfits for each time window, and time windows that have been shifted to maximize the cross-correlation between data and synthetics.
 ```python
 misfits, windows_shift = compute_misfits(
     datasets, freqs, freqs2, model, windows, mode=0)
 ```
+The structure of the ```misfits``` dictionary is as follows:
+```python
+{
+   'frequency': [(int, int)],
+   'misfit': [
+      {'variance': ndarray,
+       'corr': ndarray,
+       'ratio': .ndarray}
+   ]
+}
+```
 
+Finally, we select the shifted time windows based on the misfits values. The ```if MPI.COMM_WORLD.Get_rank() == 0``` clause is to perform the computation only on process 0. We will run the entire script in parallel using ```mpirun -n n_cores python script.py```, where ```n_cores``` is the number of CPU cores. However, ```misfits``` and ```windows_shift``` are defined only on process 0.
+We then save the selected shifted time windows to the disk using ```WindowMaker.save()```. The saved time windows can then be read using ```WindowMaker.load()```.
 ```python
 if MPI.COMM_WORLD.Get_rank() == 0:
     selected_windows = dict()
@@ -78,6 +100,12 @@ if MPI.COMM_WORLD.Get_rank() == 0:
 
     WindowMaker.save('windows.pkl', windows)
     WindowMaker.save('selected_shift_windows.pkl', selected_windows)
+```
+
+The code cells above should be assembled into a python script, which we'll call ```make_windows.py```. To run it on 4 CPU cores, use:
+```bash
+conda activate dsm
+mpirun -n 4 python make_windows.py
 ```
 
 ## Perform inversion
