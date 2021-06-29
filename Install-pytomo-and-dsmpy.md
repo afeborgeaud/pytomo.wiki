@@ -1,6 +1,6 @@
 We'll show how to install pytomo and dsmpy using the conda package manager.<br>
 
-1. First, if you don't already have conda installed, install it by following the instructions [here] (https://www.anaconda.com/products/individual)
+1. First, if you don't already have conda installed, install it by following the instructions [here](https://www.anaconda.com/products/individual)
 
 2. You'll need conda-build to build dsmpy. From the terminal (shell):
 ```bash
