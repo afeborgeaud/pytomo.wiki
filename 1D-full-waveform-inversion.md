@@ -1,6 +1,6 @@
 In this short tutorial, we'll show how to use dsmpy and pytomo to perform iterative inversion of seismic waveforms, also called full-waveform inversion (FWI), to infer the 1-D (transversely isotropic) seismic structure of the Earth's lowermost mantle. For reference, here are the documentations:
-- [documentation of dsmpy]()
-- [documentation of pytomo]()
+- [dsmpy documentation](https://afeborgeaud.github.io/dsmpy/)
+- [pytomo documentation](https://afeborgeaud.github.io/pytomo/)
 
 ## Prepare dataset
 ### Assemble SAC files
